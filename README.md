@@ -20,6 +20,7 @@ Windows may warn you about an unknown publisher, as it does for most downloaded 
 
 - Follows your mouse across the whole screen, not just inside the window
 - Blinks every few seconds, and the pupil slowly breathes
+- Glitches out for about a second every 20 seconds or so
 - Redraws to fit when you resize the window
 
 ## How it works
@@ -39,6 +40,7 @@ Open `crimson_eye.bat` in Notepad and look for these:
 | Eye shape | `Upper` and `Lower`, the two eyelid curves |
 | Pupil size | `0.34` in the `Render(...)` call inside `Run` |
 | Blink timing | `blinkAt` inside `Run` |
+| Glitch timing | `glitchAt` inside `Run` (the first `20`, then `18` plus up to `4` seconds) |
 
 ## If something's off
 

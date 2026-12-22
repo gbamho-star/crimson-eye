@@ -178,6 +178,50 @@ public static class Eye
         }
     }
 
+    // Tears rows sideways with a red ghost, scrambles blocks and adds a few solid bars. Each step is one pattern.
+    public static void Glitch(uint[] buf, int cols, int rows, double strength, int step)
+    {
+        uint[] line = new uint[cols];
+        int slice = 0, left = 0, shift = 0, ghost = 0;
+        for (int row = 0; row < rows; row++)
+        {
+            if (left-- <= 0)
+            {
+                slice++;
+                left = (int)(Rnd(step, slice * 7) * rows * 0.11);
+                bool torn = Rnd(step, slice * 7 + 1) < 0.25 + 0.55 * strength;
+                shift = torn ? (int)((Rnd(step, slice * 7 + 2) - 0.5) * cols * 0.34 * strength) : 0;
+                ghost = torn ? (shift < 0 ? 1 : -1) * (int)(2 + cols * 0.03 * strength) : 0;
+            }
+            if (ghost == 0) continue;
+            Array.Copy(buf, row * cols, line, 0, cols);
+            for (int col = 0; col < cols; col++)
+            {
+                uint main = line[((col - shift) % cols + cols) % cols];
+                uint echo = line[((col - shift - ghost) % cols + cols) % cols];
+                bool faint = (main >> 16) < 3;
+                buf[row * cols + col] = faint && (echo >> 16) > 8 ? (echo & 0xFFFF) | 5u << 16 : main;
+            }
+        }
+
+        int blocks = (int)(2 + 7 * strength);
+        for (int b = 0; b < blocks; b++)
+        {
+            int w = (int)(cols * (0.04 + 0.16 * Rnd(step, 500 + b))), h = 1 + (int)(rows * 0.07 * Rnd(step, 600 + b));
+            int x0 = (int)(Rnd(step, 700 + b) * (cols - w)), y0 = (int)(Rnd(step, 800 + b) * (rows - h));
+            bool bar = b % 3 == 0;
+            if (bar) h = 1;
+            for (int row = y0; row < y0 + h; row++)
+                for (int col = x0; col < x0 + w; col++)
+                {
+                    uint noise = Hash(col + step * 53, row + 900);
+                    string set = Glyphs[noise % 6];
+                    uint ink = bar ? 0x40u : (noise >> 8) % 3 == 0 ? 12u : 5u;
+                    if (bar || (noise >> 12) % 4 != 0) buf[row * cols + col] = set[(int)((noise >> 16) % (uint)set.Length)] | ink << 16;
+                }
+        }
+    }
+
     [StructLayout(LayoutKind.Sequential)] struct COORD { public short X, Y; public COORD(int x, int y) { X = (short)x; Y = (short)y; } }
     [StructLayout(LayoutKind.Sequential)] struct SMALL_RECT { public short Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
@@ -290,7 +334,7 @@ public static class Eye
 
         Random rnd = new Random();
         Stopwatch clock = Stopwatch.StartNew();
-        double gx = 0, gy = 0, last = 0, blinkAt = 2.5, aspect = CellAspect(h);
+        double gx = 0, gy = 0, last = 0, blinkAt = 2.5, glitchAt = 20, aspect = CellAspect(h);
         uint[] buf = new uint[0];
         int oldCols = 0, oldRows = 0;
 
@@ -335,7 +379,14 @@ public static class Eye
             double blink = phase > 0 && phase < 1 ? Math.Sin(phase * Math.PI) : 0;
             if (phase >= 1) blinkAt = now + 2.5 + rnd.NextDouble() * 4;
 
-            Render(buf, cols, rows, aspect, now, gx, gy, blink, 0.34 + 0.015 * Math.Sin(now * 1.3));
+            double burst = (now - glitchAt) / 0.9;
+            bool glitching = burst > 0 && burst < 1;
+            int step = (int)(now * 11);
+            double twitch = glitching ? (Rnd(step, 41) - 0.5) * 0.35 : 0;
+            if (burst >= 1) glitchAt = now + 18 + rnd.NextDouble() * 4;
+
+            Render(buf, cols, rows, aspect, now, gx + twitch, gy, blink, 0.34 + 0.015 * Math.Sin(now * 1.3));
+            if (glitching) Glitch(buf, cols, rows, Math.Sin(burst * Math.PI), step);
             SMALL_RECT region = info.Window;
             WriteConsoleOutput(h, buf, new COORD(cols, rows), new COORD(0, 0), ref region);
 
