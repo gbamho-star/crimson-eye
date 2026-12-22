@@ -23,6 +23,8 @@ Windows may warn you about an unknown publisher, as it does for most downloaded 
 - Glitches out for about a second every 20 seconds or so
 - Redraws to fit when you resize the window
 
+![The eye mid-glitch, with rows torn sideways](glitch.png)
+
 ## How it works
 
 The top of the `.bat` is a small launcher. It opens a classic console window, then has PowerShell compile the C# code in the rest of the file and run it.
