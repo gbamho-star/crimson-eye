@@ -1,7 +1,7 @@
 @echo off
 rem  Crimson Eye - double-click to run. Q or Esc closes it. Nothing gets installed.
 if not "%~1"=="run" (
-  start "" conhost.exe cmd.exe /c call "%~f0" run
+  start "" /belownormal conhost.exe cmd.exe /c call "%~f0" run
   exit /b
 )
 title Eye - Crimson
@@ -164,7 +164,7 @@ public static class Eye
                 double red;
                 double v = Shade(x, y, gx, gy, blink, pupil, out red);
                 int tick = (int)(time * 1.6 + Rnd(col, row + 5000) * 40);
-                v *= 0.90 + 0.14 * Rnd(col + tick * 131, row);
+                v *= 0.90 + 0.14 * Rnd(col / 6, row);
                 int cell = row * cols + col;
                 if (v < 0.05) { buf[cell] = ' '; continue; }
 
@@ -268,6 +268,30 @@ public static class Eye
     [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+
+    // Consoles are slow at coloured text, so only the box around the cells that changed gets sent.
+    static void Draw(IntPtr h, uint[] buf, uint[] shown, int cols, int rows)
+    {
+        int left = cols, top = rows, right = -1, bottom = -1;
+        for (int i = 0; i < buf.Length; i++)
+        {
+            if (buf[i] == shown[i]) continue;
+            shown[i] = buf[i];
+            int col = i % cols, row = i / cols;
+            if (col < left) left = col;
+            if (col > right) right = col;
+            if (row < top) top = row;
+            bottom = row;
+        }
+        if (right < 0) return;
+        SMALL_RECT region = new SMALL_RECT();
+        region.Left = (short)left;
+        region.Top = (short)top;
+        region.Right = (short)right;
+        region.Bottom = (short)bottom;
+        WriteConsoleOutput(h, buf, new COORD(cols, rows), new COORD(left, top), ref region);
+    }
 
     static BUFFER_INFO Info(IntPtr h)
     {
@@ -301,7 +325,7 @@ public static class Eye
 
         FONT_INFO f = new FONT_INFO();
         f.cbSize = Marshal.SizeOf(typeof(FONT_INFO));
-        f.Size = new COORD(0, (int)Clamp(GetSystemMetrics(1) * 0.62 / 66, 8, 28));
+        f.Size = new COORD(0, (int)Clamp(GetSystemMetrics(1) * 0.62 / 52, 8, 32));
         f.Family = 54;
         f.Weight = 700;
         f.Face = "Consolas";
@@ -315,7 +339,7 @@ public static class Eye
         SetConsoleScreenBufferInfoEx(h, ref i);
 
         COORD most = GetLargestConsoleWindowSize(h);
-        int rows = Math.Min(66, most.Y - 2);
+        int rows = Math.Min(52, most.Y - 2);
         int cols = Math.Min((int)(rows * 1.62 / CellAspect(h)), most.X - 2);
         SMALL_RECT tiny = new SMALL_RECT();
         SetConsoleWindowInfo(h, true, ref tiny);
@@ -335,8 +359,10 @@ public static class Eye
         Random rnd = new Random();
         Stopwatch clock = Stopwatch.StartNew();
         double gx = 0, gy = 0, last = 0, blinkAt = 2.5, glitchAt = 20, aspect = CellAspect(h);
-        uint[] buf = new uint[0];
+        uint[] buf = new uint[0], shown = buf;
         int oldCols = 0, oldRows = 0;
+        double drawnShimmer = -1;
+        bool wasBusy = false;
 
         while (true)
         {
@@ -346,6 +372,8 @@ public static class Eye
                 if (k == ConsoleKey.Q || k == ConsoleKey.Escape) return;
             }
 
+            Thread.Sleep(50);
+            if (IsIconic(window)) continue;
             double now = clock.Elapsed.TotalSeconds, dt = Math.Min(now - last, 0.1);
             last = now;
 
@@ -357,10 +385,13 @@ public static class Eye
                 HideCursor(h);
                 aspect = CellAspect(h);
                 buf = new uint[cols * rows];
+                shown = new uint[cols * rows];
+                drawnShimmer = -1;
                 oldCols = cols;
                 oldRows = rows;
             }
 
+            bool busy = false;
             POINT p;
             RECT r;
             if (GetCursorPos(out p) && GetWindowRect(window, out r) && r.Bottom > r.Top)
@@ -373,6 +404,7 @@ public static class Eye
                 double follow = 1 - Math.Exp(-dt * 11);
                 gx += (tx - gx) * follow;
                 gy += (ty - gy) * follow;
+                busy = Math.Abs(tx - gx) + Math.Abs(ty - gy) > 0.01;
             }
 
             double phase = (now - blinkAt) / 0.28;
@@ -385,13 +417,17 @@ public static class Eye
             double twitch = glitching ? (Rnd(step, 41) - 0.5) * 0.35 : 0;
             if (burst >= 1) glitchAt = now + 18 + rnd.NextDouble() * 4;
 
-            Render(buf, cols, rows, aspect, now, gx + twitch, gy, blink, 0.34 + 0.015 * Math.Sin(now * 1.3));
-            if (glitching) Glitch(buf, cols, rows, Math.Sin(burst * Math.PI), step);
-            SMALL_RECT region = info.Window;
-            WriteConsoleOutput(h, buf, new COORD(cols, rows), new COORD(0, 0), ref region);
-
-            int spare = 33 - (int)((clock.Elapsed.TotalSeconds - now) * 1000);
-            if (spare > 0) Thread.Sleep(spare);
+            // Characters shimmer three times a second. In between, a still eye costs nothing.
+            double shimmer = Math.Floor(now * 3) / 3;
+            busy = busy || blink > 0 || glitching;
+            if (busy || wasBusy || shimmer != drawnShimmer)
+            {
+                Render(buf, cols, rows, aspect, shimmer, gx + twitch, gy, blink, 0.34 + 0.015 * Math.Sin(shimmer * 1.3));
+                if (glitching) Glitch(buf, cols, rows, Math.Sin(burst * Math.PI), step);
+                Draw(h, buf, shown, cols, rows);
+                drawnShimmer = shimmer;
+            }
+            wasBusy = busy;
         }
     }
 }

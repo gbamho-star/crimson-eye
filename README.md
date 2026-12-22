@@ -29,7 +29,7 @@ Windows may warn you about an unknown publisher, as it does for most downloaded 
 
 The top of the `.bat` is a small launcher. It opens a classic console window, then has PowerShell compile the C# code in the rest of the file and run it.
 
-About 30 times a second, the C# works out how bright and how red each character cell should be, picks a matching character, and draws the whole frame at once. There are no image files or stored frames, so the eye is all maths.
+The C# works out how bright and how red each character cell should be, picks a matching character, and sends only the part of the window that changed. It draws up to 20 times a second while the eye is moving and about 3 times a second when it is still, to stay light on the PC. There are no image files or stored frames, so the eye is all maths.
 
 ## Change it
 
@@ -46,6 +46,7 @@ Open `crimson_eye.bat` in Notepad and look for these:
 
 ## If something's off
 
+- **It's laggy:** press Q, make sure only one eye is open, and lower both `52`s inside `Setup` (try `40`) for fewer, bigger characters.
 - **An error about language mode, or a "blocked by your administrator" message:** the PC is locked down, which is common on school and work machines. Run it on your own.
 - **Wrong colours:** they were checked in Wine (a Windows stand-in), not on every version of Windows. Open an issue with a screenshot.
 
