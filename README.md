@@ -2,8 +2,6 @@
 
 A bloodshot ASCII eye that lives in a Windows command prompt and follows your mouse around the screen.
 
-![Crimson Eye running in a console window](preview.png)
-
 ## Run it
 
 1. Download [`crimson_eye.bat`](crimson_eye.bat) (use the download icon at the top right of the file page).
@@ -22,8 +20,6 @@ Windows may warn you about an unknown publisher, as it does for most downloaded 
 - Blinks every few seconds, and the pupil slowly breathes
 - Glitches out for about a second every 20 seconds or so
 - Redraws to fit when you resize the window
-
-![The eye mid-glitch, with rows torn sideways](glitch.png)
 
 ## How it works
 
